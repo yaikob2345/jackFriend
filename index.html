@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>NexusChat - P2P Connect</title>
+    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+    <style>
+        :root {
+            --bg-primary: #0f0c29;
+            --bg-secondary: #302b63;
+            --bg-tertiary: #24243e;
+            --accent: #00d2ff;
+            --accent2: #3a7bd5;
+            --success: #00e676;
+            --danger: #ff5252;
+            --glass: rgba(255, 255, 255, 0.05);
+            --glass-border: rgba(255, 255, 255, 0.1);
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background: linear-gradient(135deg, var(--bg-primary), var(--bg-secondary), var(--bg-tertiary));
+            color: #fff;
+            height: 100vh;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        /* --- SETUP SCREEN --- */
+        .setup-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 20px;
+            width: 100%;
+            padding: 20px;
+        }
+        .logo { font-size: 48px; animation: float 3s ease-in-out infinite; }
+        @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+        h1 { font-size: 28px; background: linear-gradient(135deg, var(--accent), var(--accent2)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .subtitle { color: rgba(255,255,255,0.6); font-size: 14px; margin-top: -10px; }
+
+        .glass-card {
+            background: var(--glass);
+            backdrop-filter: blur(15px);
+            -webkit-backdrop-filter: blur(15px);
+            border: 1px solid var(--glass-border);
+            border-radius: 24px;
+            padding: 24px;
+            width: 100%;
+            max-width: 400px;
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
+        }
+
+        .input-field {
+            width: 100%;
+            padding: 14px 18px;
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid var(--glass-border);
+            border-radius: 12px;
+            color: #fff;
+            font-size: 16px;
+            margin-bottom: 16px;
+            outline: none;
+            transition: all 0.3s;
+        }
+        .input-field:focus { border-color: var(--accent); box-shadow: 0 0 15px rgba(0, 210, 255, 0.2); }
+
+        .btn {
+            width: 100%;
+            padding: 14px;
+            border: none;
+            border-radius: 12px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        .btn:active { transform: scale(0.97); }
+        .btn-primary { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; box-shadow: 0 4px 15px rgba(0, 210, 255, 0.3); }
+        .btn-secondary { background: linear-gradient(135deg, #ff416c, #ff4b2b); color: #fff; box-shadow: 0 4px 15px rgba(255, 65, 108, 0.3); }
+
+        .divider { display: flex; align-items: center; margin: 20px 0; color: rgba(255,255,255,0.4); font-size: 12px; }
+        .divider::before, .divider::after { content: ''; flex: 1; border-bottom: 1px solid var(--glass-border); }
+        .divider span { padding: 0 10px; }
+
+        /* --- APP SCREEN --- */
+        .app-container { display: none; flex-direction: column; width: 100%; height: 100vh; max-width: 600px; margin: 0 auto; background: rgba(0,0,0,0.2); }
+        .app-container.active { display: flex; }
+
+        .app-header {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 12px 16px; background: var(--glass); backdrop-filter: blur(10px);
+            border-bottom: 1px solid var(--glass-border);
+        }
+        .status-dot { width: 8px; height: 8px; background: var(--success); border-radius: 50%; display: inline-block; margin-left: 8px; animation: pulse 2s infinite; }
+        @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(0, 230, 118, 0.7); } 70% { box-shadow: 0 0 0 6px rgba(0, 230, 118, 0); } 100% { box-shadow: 0 0 0 0 rgba(0, 230, 118, 0); } }
+        
+        .room-id-chip { background: rgba(0, 210, 255, 0.15); color: var(--accent); padding: 6px 12px; border-radius: 20px; font-size: 12px; font-weight: bold; cursor: pointer; }
+        .btn-icon { background: rgba(255, 82, 82, 0.2); color: var(--danger); border: none; width: 32px; height: 32px; border-radius: 50%; font-size: 16px; cursor: pointer; margin-left: 8px; }
+
+        /* Pending Requests */
+        .pending-card { background: rgba(255, 152, 0, 0.1); border: 1px solid rgba(255, 152, 0, 0.3); margin: 10px; padding: 12px; border-radius: 16px; display: none; }
+        .pending-title { font-size: 14px; color: #ffb74d; margin-bottom: 8px; font-weight: bold; }
+        .req-item { display: flex; justify-content: space-between; align-items: center; background: rgba(0,0,0,0.3); padding: 10px; border-radius: 10px; margin-top: 8px; }
+        .btn-approve { background: var(--success); color: #000; border: none; padding: 6px 12px; border-radius: 8px; font-weight: bold; cursor: pointer; }
+        .btn-reject { background: var(--danger); color: #fff; border: none; padding: 6px 12px; border-radius: 8px; font-weight: bold; cursor: pointer; margin-left: 8px; }
+
+        /* Videos */
+        .video-grid { display: flex; gap: 8px; padding: 10px; overflow-x: auto; background: #000; scrollbar-width: none; }
+        .video-grid::-webkit-scrollbar { display: none; }
+        .video-wrapper { position: relative; flex: 0 0 140px; height: 180px; border-radius: 12px; overflow: hidden; background: #222; }
+        .video-wrapper video { width: 100%; height: 100%; object-fit: cover; }
+        .video-label { position: absolute; bottom: 6px; left: 6px; background: rgba(0,0,0,0.6); padding: 2px 8px; border-radius: 6px; font-size: 11px; }
+
+        /* Chat */
+        .chat-area { flex: 1; padding: 15px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; scroll-behavior: smooth; }
+        .msg { max-width: 80%; padding: 10px 14px; border-radius: 18px; font-size: 14px; line-height: 1.4; word-wrap: break-word; animation: slideUp 0.3s ease; }
+        @keyframes slideUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .msg-mine { align-self: flex-end; background: linear-gradient(135deg, var(--accent), var(--accent2)); border-bottom-right-radius: 4px; }
+        .msg-text { align-self: flex-start; background: rgba(255,255,255,0.1); border-bottom-left-radius: 4px; }
+        .msg-system { align-self: center; background: transparent; color: rgba(255,255,255,0.4); font-size: 12px; font-style: italic; }
+        .msg img { max-width: 100%; border-radius: 12px; margin-top: 6px; display: block; }
+        .msg b { font-size: 12px; opacity: 0.7; display: block; margin-bottom: 2px; }
+
+        /* Controls */
+        .controls-bar { padding: 10px; background: var(--glass); backdrop-filter: blur(10px); border-top: 1px solid var(--glass-border); }
+        .input-row { display: flex; gap: 8px; margin-bottom: 8px; }
+        .msg-input { flex: 1; padding: 12px 16px; background: rgba(0,0,0,0.3); border: 1px solid var(--glass-border); border-radius: 24px; color: #fff; font-size: 14px; outline: none; }
+        .btn-send { width: 44px; height: 44px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), var(--accent2)); border: none; color: #fff; font-size: 18px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+        .action-row { display: flex; justify-content: space-around; }
+        .action-btn { width: 44px; height: 44px; border-radius: 50%; background: rgba(255,255,255,0.1); border: none; color: #fff; font-size: 18px; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.2s; }
+        .action-btn.active { background: rgba(0, 230, 118, 0.2); color: var(--success); box-shadow: 0 0 10px rgba(0, 230, 118, 0.3); }
+        .action-btn.off { background: rgba(255, 82, 82, 0.2); color: var(--danger); }
+
+        /* Toast */
+        .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%) translateY(100px); background: rgba(0,0,0,0.8); color: #fff; padding: 12px 24px; border-radius: 24px; font-size: 14px; transition: transform 0.3s ease; z-index: 100; text-align: center; max-width: 90%; }
+        .toast.show { transform: translateX(-50%) translateY(0); }
+        .toast.error { background: rgba(255, 82, 82, 0.9); }
+        .toast.success { background: rgba(0, 230, 118, 0.9); color: #000; }
+    </style>
+</head>
+<body>
+
+    <!-- SETUP SCREEN -->
+    <div id="setup" class="setup-container">
+        <div class="logo">🌐</div>
+        <h1>NexusChat</h1>
+        <p class="subtitle">Secure P2P Group Connect</p>
+        
+        <div class="glass-card">
+            <input type="text" id="name" placeholder="Your Display Name" class="input-field">
+            
+            <button class="btn btn-primary" onclick="createRoom()">
+                <span>👑</span> Create Room (Admin)
+            </button>
+
+            <div class="divider"><span>OR</span></div>
+
+            <input type="text" id="join-id" placeholder="Enter Admin's Room ID" class="input-field">
+            <button class="btn btn-secondary" onclick="joinRoom()">
+                <span>🚀</span> Request to Join
+            </button>
+        </div>
+    </div>
+
+    <!-- APP SCREEN -->
+    <div id="app" class="app-container">
+        <header class="app-header">
+            <div>
+                <span id="user-info"></span>
+                <span class="status-dot"></span>
+            </div>
+            <div style="display: flex; align-items: center;">
+                <span class="room-id-chip" id="room-info" onclick="copyId()"></span>
+                <button class="btn-icon" onclick="leaveRoom()">✖</button>
+            </div>
+        </header>
+
+        <div id="pending-box" class="pending-card">
+            <div class="pending-title">⚠️ Join Requests</div>
+            <div id="requests-list"></div>
+        </div>
+
+        <div class="video-grid" id="videos"></div>
+        <div class="chat-area" id="chat-box"></div>
+
+        <footer class="controls-bar">
+            <div class="input-row">
+                <input type="text" id="msg-input" placeholder="Message..." class="msg-input">
+                <button class="btn-send" onclick="sendText()">➤</button>
+            </div>
+            <div class="action-row">
+                <label for="photo-input" class="action-btn">📷</label>
+                <input type="file" id="photo-input" accept="image/*" onchange="sendPhoto(event)" style="display:none;">
+                <button class="action-btn active" id="btn-cam" onclick="toggleMedia('video')">📹</button>
+                <button class="action-btn active" id="btn-mic" onclick="toggleMedia('audio')">🎤</button>
+            </div>
+        </footer>
+    </div>
+
+    <div id="toast" class="toast"></div>
+
+    <script>
+        let peer, localStream, connections = [], adminConn = null;
+        let myName = "", isAdmin = false, roomId = "";
+        let mediaEnabled = { video: true, audio: true };
+
+        // Robust STUN servers for international mobile connections
+        const peerConfig = {
+            config: {
+                iceServers: [
+                    { urls: 'stun:stun.l.google.com:19302' },
+                    { urls: 'stun:stun1.l.google.com:19302' },
+                    { urls: 'stun:stun2.l.google.com:19302' },
+                    { urls: 'stun:stun3.l.google.com:19302' },
+                    { urls: 'stun:stun4.l.google.com:19302' },
+                    { urls: 'stun:global.stun.twilio.com:3478' }
+                ]
+            }
+        };
+
+        function showToast(msg, type = '') {
+            const t = document.getElementById('toast');
+            t.innerText = msg;
+            t.className = 'toast show ' + type;
+            setTimeout(() => t.classList.remove('show'), 3000);
+        }
+
+        function copyId() {
+            if (!isAdmin) return;
+            navigator.clipboard.writeText(roomId).then(() => showToast('Room ID copied!', 'success'))
+            .catch(() => showToast('Copy failed', 'error'));
+        }
+
+        function leaveRoom() {
+            if (peer) peer.destroy();
+            if (localStream) localStream.getTracks().forEach(t => t.stop());
+            location.reload();
+        }
+
+        function addMessage(sender, text, type = 'text') {
+            const chatBox = document.getElementById('chat-box');
+            const div = document.createElement('div');
+            if (type === 'system') { div.className = 'msg msg-system'; div.innerText = text; } 
+            else {
+                div.className = `msg ${sender === myName ? 'msg-mine' : 'msg-text'}`;
+                div.innerHTML = `<b>${sender}</b>${type === 'photo' ? `<img src="${text}">` : text}`;
+            }
+            chatBox.appendChild(div);
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
+
+        function addVideoStream(stream, id, name) {
+            const grid = document.getElementById('videos');
+            if (document.getElementById('vid-' + id)) return;
+            const wrapper = document.createElement('div');
+            wrapper.className = 'video-wrapper';
+            wrapper.id = 'vid-' + id;
+            const video = document.createElement('video');
+            video.srcObject = stream; video.autoplay = true; video.playsInline = true;
+            video.muted = (id === 'local');
+            wrapper.appendChild(video);
+            const label = document.createElement('div');
+            label.className = 'video-label'; label.innerText = name;
+            wrapper.appendChild(label);
+            grid.appendChild(wrapper);
+        }
+
+        function showRequest(conn, name) {
+            document.getElementById('pending-box').style.display = 'block';
+            const reqDiv = document.createElement('div');
+            reqDiv.className = 'req-item';
+            reqDiv.innerHTML = `<span>${name}</span>`;
+            const btnA = document.createElement('button'); btnA.innerText = '✓'; btnA.className = 'btn-approve';
+            const btnR = document.createElement('button'); btnR.innerText = '✗'; btnR.className = 'btn-reject';
+            
+            btnA.onclick = () => {
+                conn.send({ type: 'join_approved' });
+                connections.push(conn);
+                addMessage('System', `${name} joined!`, 'system');
+                reqDiv.remove(); checkPending();
+            };
+            btnR.onclick = () => { conn.send({ type: 'join_rejected' }); conn.close(); reqDiv.remove(); checkPending(); };
+            
+            reqDiv.appendChild(btnA); reqDiv.appendChild(btnR);
+            document.getElementById('requests-list').appendChild(reqDiv);
+        }
+
+        function checkPending() {
+            if (document.getElementById('requests-list').children.length === 0) {
+                document.getElementById('pending-box').style.display = 'none';
+            }
+        }
+
+        async function initMedia() {
+            try {
+                localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+                addVideoStream(localStream, 'local', myName + ' (You)');
+            } catch (err) { showToast('Camera/Mic blocked by browser!', 'error'); }
+        }
+
+        function createRoom() {
+            myName = document.getElementById('name').value.trim() || 'Admin';
+            roomId = 'room-' + Math.random().toString(36).substr(2, 6);
+            isAdmin = true;
+            showToast('Creating room...', 'success');
+            peer = new Peer(roomId, peerConfig);
+            
+            peer.on('open', () => {
+                document.getElementById('setup').style.display = 'none';
+                document.getElementById('app').classList.add('active');
+                document.getElementById('user-info').innerText = myName;
+                document.getElementById('room-info').innerText = '📋 ' + roomId;
+                initMedia();
+            });
+
+            peer.on('connection', (conn) => {
+                let timeout = setTimeout(() => { if (!connections.includes(conn)) conn.close(); }, 15000);
+                conn.on('data', (data) => {
+                    if (data.type === 'join_request') { clearTimeout(timeout); showRequest(conn, data.sender); }
+                    else if (connections.includes(conn)) {
+                        if (data.type === 'text') addMessage(data.sender, data.msg, 'text');
+                        if (data.type === 'photo') addMessage(data.sender, data.data, 'photo');
+                    }
+                });
+                conn.on('close', () => { connections = connections.filter(c => c !== conn); addMessage('System', `${conn.metadata?.name} left.`, 'system'); });
+            });
+            peer.on('call', (call) => { call.answer(localStream); call.on('stream', s => addVideoStream(s, call.peer, call.metadata?.name)); });
+            peer.on('error', (e) => showToast('Error: ' + e.type, 'error'));
+        }
+
+        function joinRoom() {
+            myName = document.getElementById('name').value.trim() || 'Friend';
+            roomId = document.getElementById('join-id').value.trim();
+            if (!roomId) return showToast('Enter Room ID', 'error');
+            isAdmin = false;
+            showToast('Connecting...', 'success');
+            peer = new Peer(peerConfig);
+
+            peer.on('open', () => {
+                const conn = peer.connect(roomId, { metadata: { name: myName } });
+                let timeout = setTimeout(() => {
+                    if (!conn.open) {
+                        showToast('Timeout! Network might block P2P. Try Wi-Fi/Data.', 'error');
+                        conn.close();
+                        document.getElementById('app').classList.remove('active');
+                        document.getElementById('setup').style.display = 'flex';
+                    }
+                }, 20000);
+
+                conn.on('open', () => {
+                    clearTimeout(timeout);
+                    showToast('Request sent! Waiting for Admin...', 'success');
+                    conn.send({ type: 'join_request', sender: myName });
+                });
+                
+                conn.on('data', (data) => {
+                    if (data.type === 'join_approved') {
+                        showToast('Approved! 🎉', 'success');
+                        adminConn = conn;
+                        conn.on('data', (d) => {
+                            if (d.type === 'text') addMessage(d.sender, d.msg, 'text');
+                            if (d.type === 'photo') addMessage(d.sender, d.data, 'photo');
+                        });
+                        initMedia().then(() => {
+                            const call = peer.call(roomId, localStream, { metadata: { name: myName } });
+                            call.on('stream', s => addVideoStream(s, roomId, 'Admin'));
+                        });
+                        document.getElementById('setup').style.display = 'none';
+                        document.getElementById('app').classList.add('active');
+                        document.getElementById('user-info').innerText = myName;
+                        document.getElementById('room-info').innerText = 'Connected';
+                    } else if (data.type === 'join_rejected') {
+                        showToast('Admin rejected request.', 'error');
+                        conn.close();
+                    }
+                });
+                conn.on('error', () => showToast('Wrong ID or Admin offline.', 'error'));
+            });
+        }
+
+        function sendData(data) {
+            if (data.type === 'text') addMessage(data.sender, data.msg, 'text');
+            if (data.type === 'photo') addMessage(data.sender, data.data, 'photo');
+            if (isAdmin) connections.forEach(c => { if(c.open) c.send(data); });
+            else if (adminConn?.open) adminConn.send(data);
+        }
+
+        function sendText() {
+            const input = document.getElementById('msg-input');
+            if (!input.value.trim()) return;
+            sendData({ type: 'text', sender: myName, msg: input.value.trim() });
+            input.value = '';
+        }
+
+        function sendPhoto(e) {
+            const file = e.target.files[0]; if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                const img = new Image();
+                img.onload = () => {
+                    const c = document.createElement('canvas');
+                    let w = img.width, h = img.height;
+                    if (w > 800) { h *= 800 / w; w = 800; }
+                    c.width = w; c.height = h;
+                    c.getContext('2d').drawImage(img, 0, 0, w, h);
+                    sendData({ type: 'photo', sender: myName, data: c.toDataURL('image/jpeg', 0.6) });
+                };
+                img.src = ev.target.result;
+            };
+            reader.readAsDataURL(file); e.target.value = '';
+        }
+
+        function toggleMedia(type) {
+            if (!localStream) return;
+            const track = type === 'video' ? localStream.getVideoTracks()[0] : localStream.getAudioTracks()[0];
+            if (track) {
+                track.enabled = !track.enabled;
+                mediaEnabled[type] = track.enabled;
+                const btn = document.getElementById(type === 'video' ? 'btn-cam' : 'btn-mic');
+                btn.classList.toggle('active', track.enabled);
+                btn.classList.toggle('off', !track.enabled);
+            }
+        }
+
+        document.getElementById('msg-input').addEventListener('keypress', (e) => { if (e.key === 'Enter') sendText(); });
+    </script>
+</body>
+</html>
